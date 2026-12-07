@@ -43,7 +43,24 @@ Production example: v1.0.0 -> Version 1.0.0 with the following features:
 
 * Full description of the changes included in the version.
 
-Staging is not versioned with tags: every push to `develop` is deployed to staging by `cd-staging.yml`.
+Staging is not versioned with tags: every push to `develop` runs `cd-staging.yml`, which publishes the `develop` images, and staging picks them up.
+
+### **How a Deploy Happens**
+
+The CD workflows only build and publish the images. `cd-staging.yml` publishes `develop` and `cd-production.yml` publishes `master` to the GitHub Container Registry. The VPS checks for a new image every 5 minutes and updates the front and back on its own, so a deploy is done once the image is published and the VPS has picked it up. Nothing in the workflows calls the server.
+
+The backend does not run migrations on startup. If a release ships a migration, run it by hand after the deploy:
+
+```bash
+ssh svc-guardiao@77.216.179.43
+podman exec guardiao-prod-back npx typeorm -d dist/core/database/data-source.js migration:run
+```
+
+On the VPS:
+
+* Logs: `journalctl --user -u guardiao-<dev|prod>-<back|front|nginx>`
+* Restart a service: `systemctl --user restart guardiao-prod-back`
+* Environment variables: `~/env/<stack>.env`
 
 ### **Version and Deployment History**
 
@@ -59,7 +76,8 @@ The process is divided into three mandatory stages:
    * Freeze new changes (Code Freeze) on the release branch.
 2. **Execution (Deploy):**
    * Perform a preventive backup of the database and application state.
-   * Trigger the CD pipeline for the production environment.
+   * Run the CD pipeline for the production environment (`cd-production.yml`) and wait up to 5 minutes for the VPS to pick up the new `master` image.
+   * If the release ships a migration, run it on the VPS (see [How a Deploy Happens](#how-a-deploy-happens)).
    * Monitor logs in real time during the cutover.
 3. **Post-Release (Sanity Check):**
    * Run tests on the main game mechanics and user journeys.
@@ -77,7 +95,7 @@ If a release presents unsustainable instability during the Post-Release stage, t
 
 ### **Rollback Procedure**
 
-1. **Step 1:** Return production to the previous stable version. `cd-production.yml` takes no inputs: it builds the current `master` commit, publishes the images as `master-<short-sha>` and `master`, and triggers the production deploy. To roll back, revert the faulty change on `master` through a `hotfix/vX.Y.Z` pull request and run `cd-production.yml` again. The images of earlier production builds stay in the container registry as `master-<short-sha>`; the tag of the previous release identifies the commit, and so the image, to return to.
+1. **Step 1:** Return production to the previous stable version. `cd-production.yml` takes no inputs: it builds the current `master` commit, and publishes the images as `master-<short-sha>` and `master`; the VPS then deploys the new `master` image. To roll back, revert the faulty change on `master` through a `hotfix/vX.Y.Z` pull request and run `cd-production.yml` again. The images of earlier production builds stay in the container registry as `master-<short-sha>`; the tag of the previous release identifies the commit, and so the image, to return to.
 2. **Step 2:** If there was a database schema change (migrations), apply the corresponding reversion script, ensuring the integrity of data inserted during the interval.
 3. **Step 3:** Notify the team and stakeholders about the return to the previous version.
 4. **Step 4:** Open a Post-Mortem session within 24 hours to analyze the root cause of the failure.

@@ -43,7 +43,24 @@ Exemplo de produção: v1.0.0 -> Versão 1.0.0 com as seguintes funcionalidades:
 
 * Descrição completa das mudanças incluídas na versão.
 
-O staging não é versionado com tags: todo push na `develop` é publicado em staging pelo `cd-staging.yml`.
+O staging não é versionado com tags: todo push na `develop` roda o `cd-staging.yml`, que publica as imagens `develop`, e o staging as recebe.
+
+### **Como o deploy acontece**
+
+Os workflows de CD só fazem o build e publicam as imagens. O `cd-staging.yml` publica `develop` e o `cd-production.yml` publica `master` no GitHub Container Registry. A VPS confere a cada 5 minutos se há imagem nova e atualiza o front e o back sozinha, então o deploy termina quando a imagem é publicada e a VPS a baixa. Nenhum workflow chama o servidor.
+
+O backend não roda as migrations ao subir. Se um release trouxer migration, rode-a à mão depois do deploy:
+
+```bash
+ssh svc-guardiao@77.216.179.43
+podman exec guardiao-prod-back npx typeorm -d dist/core/database/data-source.js migration:run
+```
+
+Na VPS:
+
+* Logs: `journalctl --user -u guardiao-<dev|prod>-<back|front|nginx>`
+* Reiniciar um serviço: `systemctl --user restart guardiao-prod-back`
+* Variáveis de ambiente: `~/env/<stack>.env`
 
 ### **Histórico de versões e deploys**
 
@@ -59,7 +76,8 @@ O processo é dividido em três etapas obrigatórias:
    * Congelar novas mudanças (Code Freeze) na branch de release.
 2. **Execução (Deploy):**
    * Fazer um backup preventivo do banco de dados e do estado da aplicação.
-   * Disparar o pipeline de CD para o ambiente de produção.
+   * Rodar o pipeline de CD de produção (`cd-production.yml`) e esperar até 5 minutos para a VPS baixar a nova imagem `master`.
+   * Se o release trouxer migration, rodá-la na VPS (veja [Como o deploy acontece](#como-o-deploy-acontece)).
    * Monitorar os logs em tempo real durante a virada.
 3. **Pós-release (Sanity Check):**
    * Rodar testes nas principais mecânicas do jogo e jornadas do usuário.
@@ -77,7 +95,7 @@ Se um release apresentar instabilidade insustentável durante a etapa de Pós-re
 
 ### **Procedimento de rollback**
 
-1. **Passo 1:** voltar a produção para a versão estável anterior. O `cd-production.yml` não recebe parâmetros: ele gera o build do commit atual da `master`, publica as imagens como `master-<short-sha>` e `master` e dispara o deploy em produção. Para fazer o rollback, reverta a mudança com defeito na `master` por meio de um pull request `hotfix/vX.Y.Z` e rode o `cd-production.yml` de novo. As imagens dos builds de produção anteriores continuam no registro de containers como `master-<short-sha>`; a tag do release anterior identifica o commit, e portanto a imagem, para onde voltar.
+1. **Passo 1:** voltar a produção para a versão estável anterior. O `cd-production.yml` não recebe parâmetros: ele gera o build do commit atual da `master`, e publica as imagens como `master-<short-sha>` e `master`; a VPS então faz o deploy da nova imagem `master`. Para fazer o rollback, reverta a mudança com defeito na `master` por meio de um pull request `hotfix/vX.Y.Z` e rode o `cd-production.yml` de novo. As imagens dos builds de produção anteriores continuam no registro de containers como `master-<short-sha>`; a tag do release anterior identifica o commit, e portanto a imagem, para onde voltar.
 2. **Passo 2:** se houve mudança no schema do banco de dados (migrations), aplicar o script de reversão correspondente, garantindo a integridade dos dados inseridos durante o intervalo.
 3. **Passo 3:** notificar o time e os stakeholders sobre o retorno à versão anterior.
 4. **Passo 4:** abrir uma sessão de Post-Mortem em até 24 horas para analisar a causa raiz da falha.
