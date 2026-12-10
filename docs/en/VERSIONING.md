@@ -52,7 +52,7 @@ The CD workflows only build and publish the images. `cd-staging.yml` publishes `
 The backend does not run migrations on startup. If a release ships a migration, run it by hand after the deploy:
 
 ```bash
-ssh svc-guardiao@77.216.179.43
+ssh svc-guardiao@<vps-ip>
 podman exec guardiao-prod-back npx typeorm -d dist/core/database/data-source.js migration:run
 ```
 
