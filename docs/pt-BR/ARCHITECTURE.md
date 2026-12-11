@@ -182,7 +182,7 @@ flowchart TB
 - **Autenticação:** hash de senha com argon2 para contas de instituição; um guard com segredo compartilhado (`OAuthUpsertTokenGuard`) para as chamadas servidor a servidor vindas do NextAuth; um guard JWT global do Passport que entende as rotas `@Public()` e `@GuestPlay()`. Veja [Níveis de acesso](#níveis-de-acesso).
 - **Rate limiting:** `@nestjs/throttler`, aplicado por email nos endpoints de autenticação (veja [Notas técnicas](#notas-técnicas)).
 - **Observabilidade:** SDK Node do PostHog com um interceptor de exceções próprio.
-- **Infraestrutura:** Docker e Docker Compose para ambientes locais; GitHub Actions para build e push para o GitHub Container Registry (GHCR); Coolify para o deploy (CD).
+- **Infraestrutura:** Docker e Docker Compose para ambientes locais; GitHub Actions para build e push para o GitHub Container Registry (GHCR); uma VPS que baixa as imagens publicadas de `develop` e `master` e reinicia os serviços (CD).
 
 ### Integrações opcionais
 
