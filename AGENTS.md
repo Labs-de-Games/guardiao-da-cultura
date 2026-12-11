@@ -94,7 +94,7 @@ flowchart TB
 
 ### Ask-First Zones — Stop and Escalate
 
-- `/back/src/core/database/migrations/` — Database migrations affect production data
+- `/back/src/core/database/migrations/` — Database migrations affect production data. The backend does not run them on deploy; see [VERSIONING.md](./docs/en/VERSIONING.md#how-a-deploy-happens)
 - `/back/src/modules/*/entities/` — Entity changes require migration planning
 - `/.github/workflows/` — CI/CD changes affect all deployments
 - `/nginx/` — Reverse proxy config changes
